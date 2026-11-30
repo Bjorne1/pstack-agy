@@ -35,7 +35,7 @@
 
 This repository is adapted to work directly as an **Antigravity plugin**:
 
-- **Global install:** Clone or copy this repository to `~/.gemini/config/plugins/pstack/`.
+- **Global install:** Clone or copy this repository as a real directory (do **not** use a Windows Junction or symlink, which the Antigravity UI plugin loader skips) to `~/.gemini/config/plugins/pstack/`.
 - **Workspace install:** Register its parent directory in `<workspace>/.agents/plugins.json` (or place it under `<workspace>/.agents/plugins/pstack/`).
 
 What is adapted for Antigravity:

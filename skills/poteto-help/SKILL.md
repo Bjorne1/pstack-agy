@@ -35,7 +35,7 @@ When the model rule is missing and it matters, ask whether the user wants to pic
 
 ## Get set up
 
-1. In **Antigravity**: place or symlink this repository under `~/.gemini/config/plugins/pstack/` (global) or register it in `.agents/plugins.json` (workspace). In **Cursor**: `/add-plugin pstack` in chat, or from Customize in the sidebar. Outside both: run `npx skills add backnotprop/pstack` and pick the skills. (Note: in Antigravity, pstack's fan-out skill is named `/pstack-swarm` so it does not collide with Antigravity's built-in `/swarm`.)
+1. In **Antigravity**: clone or copy this repository as a real directory under `~/.gemini/config/plugins/pstack/` (global — avoid symlinks/junctions on Windows, which the UI plugin loader skips) or register it in `.agents/plugins.json` (workspace). In **Cursor**: `/add-plugin pstack` in chat, or from Customize in the sidebar. Outside both: run `npx skills add backnotprop/pstack` and pick the skills. (Note: in Antigravity, pstack's fan-out skill is named `/pstack-swarm` so it does not collide with Antigravity's built-in `/swarm`.)
 2. Run [`/setup-pstack`](../setup-pstack/SKILL.md). It asks for a reasoning budget, maps a model to each role, and writes a rule. The rule applies to new chats. Then it offers once each to generate a verification skill and a formal verification skill for the project, unless the project already has one.
 3. Start a real task with `/poteto-mode`, a goal, and a check that can pass or fail.
 
