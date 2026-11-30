@@ -31,6 +31,22 @@
 
 ## Install
 
+### Antigravity (Native Plugin)
+
+This repository is adapted to work directly as an **Antigravity plugin**:
+
+- **Global install:** Clone or copy this repository to `~/.gemini/config/plugins/pstack/`.
+- **Workspace install:** Register its parent directory in `<workspace>/.agents/plugins.json` (or place it under `<workspace>/.agents/plugins/pstack/`).
+
+What is adapted for Antigravity:
+- **Manifest & Rules:** Root `plugin.json` follows Antigravity's plugin schema, and `rules/AGENTS.md` provides a lightweight routing pointer (< 24 KB).
+- **Subagents:** `agents/poteto-agent.md` and `agents/comment-sicko.md` declare `subagent: true`, `mainAgent: false`, and native Antigravity `tools`.
+- **Harness Mapping:** `poteto-mode`, `setup-pstack`, `arena`, `interrogate`, `no-comments`, `how`, `reflect`, `recall`, and `automate-me` map `Task` → `invoke_subagent` (`Workspace: "share"` / `"branch"`), `AskQuestion` → `ask_question`, `/loop` → `schedule`, and model slugs → Antigravity tiers (`inherit`, `pro`, `flash`, `flash_lite`).
+- **Swarm Naming:** `skills/swarm/` is renamed to `skills/pstack-swarm/` (`/pstack-swarm`) so it does not collide with Antigravity's built-in `/swarm` tool.
+- **Cursor-Only Skipped:** `automations/benny/`, Cursor Custom Modes, Bugbot, `cursor-team-kit` (`/deslop`, `control-cli`, `control-ui`), and `/make-bot-ui` webhook routines are not applicable to Antigravity.
+
+### Other Agents (`skills` CLI)
+
 pstack is a folder of plain [Agent Skills](https://agentskills.io) (`skills/<name>/SKILL.md`). You don't need [Cursor](https://github.com/cursor/plugins/tree/main/pstack). The [`skills` CLI](https://skills.sh) installs them into Claude Code, Codex, Pi, Cursor, OpenCode, and other agents:
 
 ```bash
@@ -218,7 +234,7 @@ to keep [`/poteto-mode`](./skills/poteto-mode/SKILL.md) on across turns, pick it
 | [`/blast-radius`](./skills/blast-radius/SKILL.md) | you have a small-looking change and want to know what else it could break, with the one fact it's safe because of proven by running code, not asserted. |
 | [`/architect`](./skills/architect/SKILL.md) | you're about to write code that crosses a function boundary and want the caller's usage, types, and module shape settled first. |
 | [`/arena`](./skills/arena/SKILL.md) | you want N parallel attempts at the same thing, then to grab the best parts of each. |
-| [`/swarm`](./skills/swarm/SKILL.md) | you want N parallel workers across different slices or races, then one aggregated report. |
+| [`/pstack-swarm`](./skills/pstack-swarm/SKILL.md) | you want N parallel workers across different slices or races, then one aggregated report. |
 | [`/interrogate`](./skills/interrogate/SKILL.md) | you have a diff and want different models to try to break it, keeping only findings a run proves. |
 | [`/automate-me`](./skills/automate-me/SKILL.md) | you want your own `-mode` skill, drafted from how you've actually worked. |
 | [`/make-bot-ui`](./skills/make-bot-ui/SKILL.md) | you want a page or dashboard whose buttons wake a Grok Bot over a webhook, including the sender-key handoff and Tailscale. |
