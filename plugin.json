@@ -1,7 +1,7 @@
 {
   "name": "pstack",
   "displayName": "pstack",
-  "version": "0.15.49",
+  "version": "0.15.51",
   "description": "If you want to go fast, go deep first. Rigorous Antigravity agent workflows, engineering principles, and multi-agent verification you can parallelize with confidence.",
   "logo": "assets/logo.png",
   "author": {

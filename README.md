@@ -41,7 +41,7 @@ This repository is adapted to work directly as an **Antigravity plugin**:
 What is adapted for Antigravity:
 - **Manifest & Rules:** Root `plugin.json` follows Antigravity's plugin schema, and `rules/AGENTS.md` provides a lightweight routing pointer (< 24 KB).
 - **Subagents:** `agents/poteto-agent.md` and `agents/comment-sicko.md` declare `subagent: true`, `mainAgent: false`, and native Antigravity `tools`.
-- **Harness Mapping:** `poteto-mode`, `setup-pstack`, `arena`, `interrogate`, `no-comments`, `how`, `reflect`, `recall`, and `automate-me` map `Task` → `invoke_subagent` (`Workspace: "share"` / `"branch"`), `AskQuestion` → `ask_question`, `/loop` → `schedule`, and model slugs → Antigravity tiers (`inherit`, `pro`, `flash`, `flash_lite`).
+- **Harness Mapping:** [docs/harness/antigravity.md](./docs/harness/antigravity.md) plus `poteto-mode` (including the `eval` playbook), `setup-pstack`, `arena`, `interrogate`, `no-comments`, `no-prose`, `how`, `reflect`, `recall`, and `automate-me` map `Task` → `invoke_subagent` (`Workspace: "share"` / `"branch"`), `AskQuestion` → `ask_question` (with headless `agy -p` fallback), todolist → `update_steps`, `/loop` → `schedule`, `create-skill` → `agy-customizations`, CLI/App transcript paths, model slugs → Antigravity tiers (`inherit`, `pro`, `flash`, `flash_lite`, with honest tier-only panel limits), and Cursor-only skips (`Skipped in Antigravity: <step>. <reason>.`).
 - **Swarm Naming:** `skills/swarm/` is renamed to `skills/pstack-swarm/` (`/pstack-swarm`) so it does not collide with Antigravity's built-in `/swarm` tool.
 - **Cursor-Only Skipped:** `automations/benny/`, Cursor Custom Modes, Bugbot, `cursor-team-kit` (`/deslop`, `control-cli`, `control-ui`), and `/make-bot-ui` webhook routines are not applicable to Antigravity.
 
@@ -75,6 +75,7 @@ Some skills call other skills. Install these together:
 | `create-formal-verification-skill` | `maintain-formal-verification-skill`, `statechart` |
 | `ketchup` | `bro` |
 | `ketchup-video` | `ketchup`, `bro` |
+| `no-prose` | `principle-encode-lessons-in-structure`, `poteto-mode` |
 | `poteto-mode` | all `principle-*` skills and most of the other skills |
 | `poteto-help` | the skills you want help with |
 
@@ -241,6 +242,7 @@ to keep [`/poteto-mode`](./skills/poteto-mode/SKILL.md) on across turns, pick it
 | [`/setup-pstack`](./skills/setup-pstack/SKILL.md) | you want to pick which models pstack uses per role. detects your models and writes a config rule. |
 | [`/reflect`](./skills/reflect/SKILL.md) | a long task landed and you want the recipe captured as a skill edit. |
 | [`/correct`](./skills/correct/SKILL.md) | you keep correcting agents for the same mistakes. mines history for mistake classes, fixes each at the highest level that works (architecture, then types, lint, and ci, then tests, with docs last), and keeps a table pairing each rule with what enforces it. |
+| [`/no-prose`](./skills/no-prose/SKILL.md) | you want to cut agent-facing markdown bloat. inventories docs, rules, and skills, replaces enforceable claims with code, types, lints, or tests, deletes dead prose, and drops surviving text that fails blinded ablation. |
 | [`/teach`](./skills/teach/SKILL.md) | you want to actually understand a change or subsystem, not just have it summarized. runs how + why and weaves one plain explanation, built up diagram by diagram. |
 | [`/tdd`](./skills/tdd/SKILL.md) | you're fixing a bug and there's a cheap local test path. write the failing test first, then the fix. |
 | [`/benchmark-checklist`](./skills/benchmark-checklist/SKILL.md) | you ran a benchmark or measured a speedup or regression. vets the number (limiter, tuning, errors, repeat runs, end-to-end relevance) before you report or act on it. |
@@ -301,6 +303,7 @@ unslop:            can we unslop and tighten the new changes?
 reflect:           /reflect that took too long. capture what we learned so the next run doesn't
                    repeat it.
 correct:           /correct
+no-prose:          /no-prose
 show-me-your-work: /show-me-your-work keep a decision trail i can review when i'm back.
 automate-me:       /automate-me
 help:              /poteto-help which skill should i use to review this branch?
