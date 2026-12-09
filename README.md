@@ -228,6 +228,7 @@ git clone https://github.com/zlingsen7/pstack.git
 
 ## 致谢与协议
 
+- 基于上游项目 [backnotprop/pstack](https://github.com/backnotprop/pstack) 进行深化适配（原版由 [Lauren Tan (Poteto)](https://x.com/poteto) 创作于 [cursor/plugins/pstack](https://github.com/cursor/plugins/tree/main/pstack)）。
+- 感谢 [**LINUX DO**](https://linux.do) 社区佬友们的反馈、建议与支持。
 - Antigravity 深度适配与维护：[zlingsen7/pstack](https://github.com/zlingsen7/pstack)
-- 基于 [Lauren Tan (Poteto)](https://x.com/poteto) 创建的官方 `pstack` 插件（[cursor/plugins/pstack](https://github.com/cursor/plugins/tree/main/pstack)）改造适配。
 - 本项目遵循 [MIT License](./LICENSE) 开源协议。
