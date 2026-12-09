@@ -7,8 +7,8 @@
   "author": {
     "name": "Lauren Tan"
   },
-  "homepage": "https://github.com/backnotprop/pstack",
-  "repository": "https://github.com/backnotprop/pstack",
+  "homepage": "https://github.com/zlingsen7/pstack",
+  "repository": "https://github.com/zlingsen7/pstack",
   "suggestedPrompts": [
     "/poteto-mode Fix the failing tests and prove the fix against the real artifact",
     "/setup-pstack Configure pstack model tiers for Antigravity",
