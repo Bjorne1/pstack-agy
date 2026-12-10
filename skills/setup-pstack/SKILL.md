@@ -1,6 +1,6 @@
 ---
 name: setup-pstack
-description: Configure which models pstack uses per role and at what reasoning budget. Detects your available models and writes an always-applied rule that overrides the skill defaults. Use for /setup-pstack, "configure pstack models", "pstack budget", or changing pstack's model choices.
+description: Configure which models pstack uses per role and at what reasoning budget, including bundled codex-worker (Magpie/Codex CLI) routing when available. Writes ~/.codex-worker/config.json and ~/.agents/pstack-models.md in one pass. Use for /setup-pstack, "configure pstack models", "pstack budget", or changing pstack/codex-worker model choices.
 ---
 
 # Setup pstack
@@ -14,6 +14,15 @@ Write pstack's model settings, one model per role:
 "The settings file" below means the file for your harness. In Claude Code, if that file is missing, read `~/.agents/pstack-models.md` instead, where older versions of this skill wrote it.
 
 ## Steps
+
+### 0. Codex Worker setup (Antigravity + bundled `codex-worker`, when `codex` CLI is available)
+
+Check whether the bundled `../codex-worker/resources/setup-guide.md` exists and local `codex` CLI is available (`command -v codex` or `~/.codex/packages/standalone/current/bin/codex`).
+
+- **If available:** Follow `../codex-worker/resources/setup-guide.md` end-to-end first (auto-discover Magpie/Codex models via `../codex-worker/scripts/discover-models.sh` or `discover-models.ps1`, capture budget and provider priority, confirm once, and write `~/.codex-worker/config.json`). If the user explicitly wants to skip Codex Worker and use Antigravity native subagents only, skip this step and continue to step 1.
+- **If unavailable:** Note briefly that local `codex` CLI was not found (falling back to Antigravity native subagents) and continue to step 1.
+
+When `~/.codex-worker/config.json` is configured in this step, `rules/AGENTS.md` automatically routes backend, pure-logic frontend, refactoring, bugfix, tests, `comment-sicko`, and read-only codebase research to `codex-worker`, leaving Antigravity native subagents primarily for frontend visual UI, MCP/`browser` tasks, and prose/judgment. Accordingly, in step 3 below, recommend the **hybrid-optimized** Antigravity native preset (`small` or `medium`, with `feature, refactoring` and `judgment and prose` kept on `inherit` so frontend UI and reviews stay at full quality, while `swarm workers` and auxiliary roles use `flash` / `flash_lite`).
 
 ### 1. Detect available models
 
@@ -86,7 +95,7 @@ interrogate reviewers: claude-fable-5-2-high, claude-opus-5-5-high-fast, gemini-
 
 ### 6. Confirm
 
-Tell the user which file was written. In Cursor and Claude Code, it applies to new sessions. In other harnesses, pstack skills read `~/.agents/pstack-models.md` when they pick a model. Re-running this skill updates it.
+Tell the user which file(s) were written (`~/.codex-worker/config.json` if configured in step 0, and `~/.agents/pstack-models.md`). In Cursor and Claude Code, it applies to new sessions. In Antigravity, pstack skills read `~/.agents/pstack-models.md` for native subagents and `codex-worker` reads `~/.codex-worker/config.json` for Codex/Magpie workers. Re-running `/setup-pstack` updates both idempotently.
 
 ### 7. Offer a verification skill (optional)
 

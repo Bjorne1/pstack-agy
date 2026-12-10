@@ -2,7 +2,7 @@
 
 > If you want to go fast, go deep first.（想跑得快，先扎得深。）
 
-这是一个面向 **Google Antigravity**（CLI、App 与 IDE）深度适配的原生插件，基于 [Lauren Tan (Poteto)](https://x.com/poteto) 的官方 [pstack](https://github.com/cursor/plugins/tree/main/pstack) 仓库改造而来。插件内置 60 个 Skills（24 条工程原则 + 36 个工作流技能）、22 套 Playbook 以及 2 个专用 Subagent（`poteto-agent`、`comment-sicko`），用于在 Antigravity 中开展严谨、可验证的工程开发与多代理协作。
+这是一个面向 **Google Antigravity**（CLI、App 与 IDE）深度适配的原生插件，基于 [Lauren Tan (Poteto)](https://x.com/poteto) 的官方 [pstack](https://github.com/cursor/plugins/tree/main/pstack) 仓库改造而来。插件内置 61 个 Skills（24 条工程原则 + 37 个工作流技能，含内置 `codex-worker` 混合调度）、22 套 Playbook 以及 2 个专用 Subagent（`poteto-agent`、`comment-sicko`），用于在 Antigravity 中开展严谨、可验证的工程开发与多代理协作。
 
 ## 安装（Antigravity）
 
@@ -12,14 +12,14 @@
 
 ```text
 请帮我从这个 GitHub 仓库安装 Antigravity 插件 `pstack`：
-https://github.com/zlingsen7/pstack
+https://github.com/Bjorne1/pstack-agy
 
 请按以下要求帮我完成安装和验证：
 1. 先检查我本地是否已经安装 `pstack`（`agy plugin list` 以及 `~/.gemini/config/plugins/pstack`）；如果已存在先告诉我并确认后再覆盖。
-2. 如果未安装，请用 `git clone https://github.com/zlingsen7/pstack.git` 将仓库克隆到本地，并使用真实目录完成全局安装（优先直接克隆到全局插件目录 `~/.gemini/config/plugins/pstack`，或克隆到临时目录后执行 `agy plugin install <本地目录>`）。
+2. 如果未安装，请用 `git clone https://github.com/Bjorne1/pstack-agy.git` 将仓库克隆到本地，并使用真实目录完成全局安装（优先直接克隆到全局插件目录 `~/.gemini/config/plugins/pstack`，或克隆到临时目录后执行 `agy plugin install <本地目录>`）。
    - 注意（如果是 Windows）：必须是完整复制的真实目录，严禁使用符号链接（symlink）或 Junction，否则 Antigravity 插件加载器会跳过。
 3. 安装后运行 `agy plugin validate`（指向安装目录）和 `agy plugin list` 确认插件已识别且处于启用状态（如果被禁用则帮我执行 `agy plugin enable pstack`）。
-4. 完成后告诉我安装路径、校验结果，并提醒我接下来运行 `/setup-pstack` 初始化我自己的模型档位配置。
+4. 完成后告诉我安装路径、校验结果，并提醒我接下来运行 `/setup-pstack` 一键完成 Codex（Magpie）与 Antigravity 原生模型的初始化配置。
 ```
 
 > 如果只想在**当前打开的单个项目**中启用（不全局安装），把提示词第 2 点里的“全局安装”改为“安装到当前工作区的 `.agents/plugins/pstack` 目录下”即可。
@@ -31,7 +31,7 @@ https://github.com/zlingsen7/pstack
 #### 1. 克隆仓库
 
 ```bash
-git clone https://github.com/zlingsen7/pstack.git
+git clone https://github.com/Bjorne1/pstack-agy.git
 ```
 
 #### 2. 安装插件
@@ -39,7 +39,7 @@ git clone https://github.com/zlingsen7/pstack.git
 - **全局安装（推荐，所有项目生效）：**
   在终端对克隆后的目录执行 Antigravity CLI：
   ```bash
-  agy plugin install ./pstack
+  agy plugin install ./pstack-agy
   ```
   或将整个 `pstack` 文件夹**作为真实目录**复制到 `~/.gemini/config/plugins/pstack/`（Windows 路径为 `%USERPROFILE%\.gemini\config\plugins\pstack\`）。
   > **Windows 注意事项：** 请勿使用 Windows Junction 或符号链接（symlink），否则 Antigravity UI 插件加载器会跳过该目录。
@@ -62,7 +62,9 @@ git clone https://github.com/zlingsen7/pstack.git
    ```bash
    agy plugin list
    ```
-2. 在 Antigravity 对话中运行一次 [`/setup-pstack`](./skills/setup-pstack/SKILL.md)，配置各角色使用的模型档位（`inherit`、`pro`、`flash`、`flash_lite`），配置会写入 `~/.agents/pstack-models.md`。
+2. 在 Antigravity 对话中运行一次 [`/setup-pstack`](./skills/setup-pstack/SKILL.md)，一键完成两项配置：
+   - 若检测到本地 `codex` CLI，先自动发现 Magpie 第三方模型并写入 `~/.codex-worker/config.json`（三档路由 + 多渠道 Failover）；
+   - 接着配置 Antigravity 原生子代理档位并写入 `~/.agents/pstack-models.md`（自动推荐省额度混合档：`feature, refactoring` 与 `judgment and prose` 留 `inherit`，其余辅助角色用 `flash` / `flash_lite`）。
 3. 遇到非平凡开发任务时直接调用 [`/poteto-mode`](./skills/poteto-mode/SKILL.md)；不确定该用哪个技能时，可先问 [`/poteto-help`](./skills/poteto-help/SKILL.md)。
 
 第一次接触 `pstack`？可以先阅读 [pstack 使用指南](./docs/guide/README.md)。
@@ -75,7 +77,8 @@ git clone https://github.com/zlingsen7/pstack.git
 - **内置 Subagents：** [agents/poteto-agent.md](./agents/poteto-agent.md) 与 [agents/comment-sicko.md](./agents/comment-sicko.md) 声明了原生的 Antigravity 子代理工具权限（`subagent: true`、`mainAgent: false`）。
 - **工具链映射：** 将原版 Cursor 流程映射为 Antigravity 原生能力（`invoke_subagent` 配合 `Workspace: "share"` / `"branch"`、`ask_question`、`update_steps`、`schedule`、内置 `browser`、`run_command` 与 `agy-customizations`）。
 - **Swarm 命名避让：** 原 `/swarm` 已重命名为 [`/pstack-swarm`](./skills/pstack-swarm/SKILL.md)，避免与 Antigravity 内置的 `/swarm` 协调工具冲突。
-- **模型档位配置：** [`/setup-pstack`](./skills/setup-pstack/SKILL.md) 会在 `~/.agents/pstack-models.md` 中配置 Antigravity 支持的四个子代理模型档位（`inherit`、`pro`、`flash`、`flash_lite`）。
+- **内置 Codex-First 混合调度：** 内置 [`codex-worker`](./skills/codex-worker/SKILL.md) 技能并在 [`rules/AGENTS.md`](./rules/AGENTS.md) 中配置桥接规则——后端逻辑、前端纯逻辑层、重构、修 Bug、单测、`comment-sicko` 及只读代码调研默认派给本地 Codex + Magpie 执行；前端视觉/页面 UI、MCP 工具、内置 `browser` 巡检及会话日志检索保留给 Antigravity 原生模型；未安装 `codex` 时自动回退原生 `invoke_subagent`。
+- **双层模型配置：** `~/.codex-worker/config.json` 管理 Codex 三档（`complex`/`medium`/`simple`）模型与第三方渠道 Failover；[`/setup-pstack`](./skills/setup-pstack/SKILL.md) 写入的 `~/.agents/pstack-models.md` 管理 Antigravity 原生子代理的四个档位（`inherit`、`pro`、`flash`、`flash_lite`）。
 - **跳过 Cursor 专属特性：** Cursor Automations（[`automations/benny/`](./automations/benny/)）、Bugbot 触发器、`cursor-team-kit`（`/deslop`、`control-cli`、`control-ui`）及 Webhook 例程在 Antigravity 中不适用，执行到相关步骤时会自动按规范跳过并说明原因。
 
 ## 使用方法
@@ -133,13 +136,14 @@ git clone https://github.com/zlingsen7/pstack.git
 ```
 
 <details>
-<summary>查看全部 36 个工作流技能</summary>
+<summary>查看全部 37 个工作流技能</summary>
 
 | 技能 | 适用场景 |
 |---|---|
 | [`/poteto-mode`](./skills/poteto-mode/SKILL.md) | 所有非平凡工程任务的默认入口。 |
 | [`/poteto-help`](./skills/poteto-help/SKILL.md) | 初次使用 pstack，或不确定该用哪个技能、Playbook 或原则。 |
-| [`/setup-pstack`](./skills/setup-pstack/SKILL.md) | 为不同角色配置 Antigravity 模型档位，写入 `~/.agents/pstack-models.md`。 |
+| [`/setup-pstack`](./skills/setup-pstack/SKILL.md) | 一键初始化 `codex-worker`（`~/.codex-worker/config.json`）与 Antigravity 原生模型档位（`~/.agents/pstack-models.md`）。 |
+| [`/codex-worker`](./skills/codex-worker/SKILL.md) | 通过本地 Codex CLI + Magpie 派发沙箱化编码/只读调研任务，支持三档路由与多服务商 Failover。 |
 | [`/in-your-own-words`](./skills/in-your-own-words/SKILL.md) | 让代理在动手前先用自己的话复述你的目标与问题。 |
 | [`/sharpen`](./skills/sharpen/SKILL.md) | 在执行前深化你的提示词（补全方法论、工具与外部验证手段）。 |
 | [`/reframe`](./skills/reframe/SKILL.md) | 借助精确的领域术语重新界定并命名模糊的需求或问题。 |

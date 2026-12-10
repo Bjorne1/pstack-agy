@@ -7,11 +7,11 @@
   "author": {
     "name": "Lauren Tan"
   },
-  "homepage": "https://github.com/zlingsen7/pstack",
-  "repository": "https://github.com/zlingsen7/pstack",
+  "homepage": "https://github.com/Bjorne1/pstack-agy",
+  "repository": "https://github.com/Bjorne1/pstack-agy",
   "suggestedPrompts": [
     "/poteto-mode Fix the failing tests and prove the fix against the real artifact",
-    "/setup-pstack Configure pstack model tiers for Antigravity",
+    "/setup-pstack Configure codex-worker (Magpie) and Antigravity model tiers in one step",
     "/how Explain the architecture and data flow of this module"
   ]
 }
