@@ -14,7 +14,9 @@
 - **Strict Constraints**:
   - Keep the fix minimal, targeted, and surgical — do NOT bundle unrelated refactoring or formatting sweeps.
   - Add or update a regression test covering this exact bug.
-  - Do NOT run `git commit`, `git push`, or destructive git commands. Leave changes in the working tree for review.
+  - Do NOT run `git commit`, `git push`, `git reset --hard`, or `git checkout --`, and do NOT touch `.codex-tasks/`. Leave changes in the working tree for review.
+  - If truly blocked by contradiction or missing context, stop without speculative edits and report the exact blocker in your summary.
+  - Execute directly without spawning redundant subagents unless explicitly requested above.
 
 ## 3. Fix Plan
 1. Confirm the root cause in code (if the actual root cause differs from the hypothesis above, fix the real root cause and explain clearly in your summary).

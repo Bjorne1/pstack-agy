@@ -12,6 +12,8 @@
   - Do NOT modify files outside the allowed scope above unless strictly required for compilation (if so, document why in your summary).
   - Do NOT run `git commit`, `git push`, `git reset --hard`, or `git checkout --`. Leave all edits unstaged in the working tree for architectural review.
   - Do NOT touch `.codex-tasks/`.
+  - If truly blocked by contradiction or missing context, stop without speculative edits and report the exact blocker in your summary.
+  - Execute directly without spawning redundant subagents unless explicitly requested above.
 
 ## 3. Architectural Design & Implementation Plan
 <!-- Provide concrete, unambiguous engineering instructions: data models, function/method signatures, algorithms, error handling, and edge cases. -->

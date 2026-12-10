@@ -8,6 +8,7 @@
 ## 2. Target Directories / Files
 - Focus investigation on: `path/to/module`
 - **Mode**: Read-only (`--sandbox read-only`). Do NOT modify any files.
+- **Execution**: Execute directly without spawning redundant subagents unless explicitly requested above; if a question cannot be answered from the codebase, report the exact gap rather than guessing.
 
 ## 3. Expected Deliverable Format
 Provide a concise, evidence-backed report in your final response containing:
