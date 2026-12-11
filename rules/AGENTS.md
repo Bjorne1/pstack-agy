@@ -3,41 +3,39 @@
 The `pstack` plugin is active in this environment.
 
 - **Entry point:** Use `/poteto-mode` for rigorous playbook-driven engineering, or invoke any specialized skill directly (`/how`, `/why`, `/architect`, `/arena`, `/pstack-swarm`, `/interrogate`, `/no-comments`, `/no-prose`, `/tdd`, `/reflect`, `/setup-pstack`, `/poteto-help`, `/codex-worker`).
-- **Model configuration:** Run `/setup-pstack` once to configure both `~/.codex-worker/config.json` (Codex/Magpie workers, when `codex` CLI is present) and `~/.agents/pstack-models.md` (Antigravity native subagent tiers: `inherit`, `pro`, `flash`, `flash_lite`).
+- **Model configuration:** Run `/setup-pstack` once to configure both `~/.codex-worker/config.json` (Codex/Magpie workers) and `~/.agents/pstack-models.md` (Antigravity native subagent fallback tiers: `inherit`, `pro`, `flash`, `flash_lite`). To quickly reorder or drop a Magpie provider later, edit `~/.codex-worker/config.json` directly without rerunning `/setup-pstack`.
 - **Swarm naming:** To avoid colliding with Antigravity's built-in `/swarm` message-board tool, pstack's fan-out skill is named `/pstack-swarm`.
 - **Context discipline:** Skills and `principle-*` leaves are loaded on demand via `read_file`. Do not preload them unnecessarily.
 
-## pstack × codex-worker Hybrid Routing
+## pstack × codex-worker Routing (All-in Codex Worker)
 
-When `/poteto-mode` or any pstack skill needs to dispatch a subagent AND the bundled `codex-worker` skill is available with local `codex` CLI installed, apply the rules below instead of defaulting to `invoke_subagent`. If `codex` is unavailable or the user explicitly asks for native subagents ("不用 codex" / "用原生"), fall back to `invoke_subagent` with `~/.agents/pstack-models.md`.
+Whenever `/poteto-mode` or any pstack skill dispatches a subagent, **default unconditionally to the bundled `codex-worker` skill** (`skills/codex-worker/SKILL.md` + `scripts/run-codex.sh` / `run-codex.ps1`) instead of `invoke_subagent`. Fall back to native `invoke_subagent` (`~/.agents/pstack-models.md`) **only** when:
+1. The user explicitly asks for native subagents ("不用 codex" / "用原生"), OR
+2. `run-codex.sh` fails with exit code `127` (`codex` binary not found), OR
+3. The task requires Antigravity-exclusive capabilities listed in "Keep on Antigravity" below.
 
-### Default Route: `codex-worker` (Codex-First)
+### Default Route: `codex-worker`
 
-Route local-codebase and terminal-only execution tasks to the `codex-worker` skill (`skills/codex-worker/scripts/run-codex.sh` or `run-codex.ps1`), keeping the Antigravity main agent as Architect, Spec Writer, and Code Reviewer:
+Keep the Antigravity main agent (Neon) as Architect, Spec Writer, Translator, and Code Reviewer, and delegate all execution to `codex-worker`:
 
-- **Code writing & modification (`--sandbox workspace-write`)**:
-  - Backend logic, APIs, database/schema, algorithms, CLI/scripts, build/config, bug root-cause fixes, refactoring, `perf-issue` / `hillclimb` edits, unit/integration tests, and `comment-sicko` (`/no-comments`) cleanup.
-  - **Frontend pure-logic layer**: API clients, state management (stores/reducers/state machines), TypeScript type refactoring, data transforms, validation logic, and logic tests.
-  - **Tier mapping**:
-    - `complex`: Multi-file architecture implementation, hard bug root-cause fixes, concurrency/state-machine logic, `perf-issue` / `hillclimb` core changes.
-    - `medium`: Standard `feature`, scoped `refactoring`, routine `bug-fix`.
-    - `simple`: Small single-file edits, mechanical renames, unit tests, `comment-sicko` comment cleanup.
+- **Code writing, UI implementation, tests & E2E (`--sandbox workspace-write`)**:
+  - **Complex backend / architecture / hard root-cause bugfix / multi-file refactoring / `perf-issue` / `hillclimb`**: `--tier complex`
+  - **Frontend admin pages & UI**: `--tier complex --reasoning-effort medium` (reuses `complex` provider/fallback chain at `medium` reasoning effort)
+  - **Standard features, scoped refactoring, frontend pure-logic layer (API/store/types), routine bugfix**: `--tier medium`
+  - **Browser E2E tests** (via `wsl-ego-browser`, only when needed; skip E2E by default for backend-only or simple static UI tweaks unless explicitly requested): `--tier medium` (or `--tier simple` for narrow checks)
+  - **Simple single-file edits, mechanical renames, unit tests, `comment-sicko` (`/no-comments`)**: `--tier simple`
 - **Deep read-only codebase research (`--sandbox read-only`)**:
-  - `/how`, `investigation`, `blast-radius`, large log/trace analysis (`--tier simple` or `medium`).
+  - `/how`, `investigation`, `blast-radius`, large log/trace analysis: `--tier simple` (or `--tier medium` for deep multi-module audits).
   - **Translation rule**: Have Codex write structured facts, file paths, and call chains to `summary.md`. The Antigravity main agent MUST rewrite those findings into clear, natural prose for the user (overriding `/how`'s "do not substantially rewrite" rule).
 
-### Keep on Antigravity Native (`invoke_subagent` or Main Agent)
+### Keep on Antigravity (Main Agent or Native `invoke_subagent`)
 
-Do **not** route these tasks to `codex-worker`:
-
-- **Frontend visual & interactive UI**: Page layouts, CSS/Tailwind styling, visual polish, animations, design/mockup/screenshot implementation, and UI work requiring visual taste or live rendering checks. Handle in the main agent or spawn native `invoke_subagent` (`Model: "inherit"` or `"pro"`), pairing with the built-in `browser` subagent for visual verification.
-- **Antigravity-exclusive capabilities**: Tasks requiring MCP tools, built-in `browser` inspection (`visual-parity`, `control-ui`), or reading Antigravity session transcripts (`/recall`, `worktree-cleanup`).
-- **Prose & editorial judgment**: Pure writing, PR narrative polish, or architectural trade-off communication (`judgment and prose`).
-
-For full-stack tasks, split along the boundary: dispatch backend + frontend logic/types/tests to `codex-worker` first, review the diff, then build and visually verify the frontend UI natively in Antigravity.
+- **Orchestration & communication**: Requirement clarification, architecture design, spec authoring, independent `git diff` review, and prose/editorial judgment (`judgment and prose`).
+- **Antigravity-exclusive capabilities**: Tasks requiring Antigravity MCP tools or reading Antigravity session transcripts (`/recall`, `worktree-cleanup`).
+- **Explicit user override**: High-craft visual pages or tasks where the user explicitly asks the main agent (Neon) to write directly or use native `invoke_subagent`.
 
 ### Precedence & Guardrails
 
 - **Git ownership (overrides pstack worker/feature commit rules)**: Never let Codex run `git commit`, `git push`, `git reset --hard`, or open PRs. All Codex edits stay in the working tree; the Antigravity main agent owns `git diff` review, independent verification, `git commit`, and PR creation.
-- **Spec hygiene**: Never inline full `pstack` skill or principle docs into `.codex-tasks/<task-id>-spec.md`. Write a concise spec with exact goal, data shapes/interfaces, file boundaries, forbidden edits, and verification commands.
+- **Spec hygiene & doc rule**: Never inline full `pstack` skill or principle docs into `.codex-tasks/<task-id>-spec.md`. Write concise specs with exact goal, interfaces, file boundaries, forbidden edits, and verification commands. Ephemeral files inside `.codex-tasks/` (auto-ignored via `.git/info/exclude`) are runtime handoff files, not project documentation.
 - **Sequential writes in one workspace**: Run `codex-worker` write tasks sequentially in the main workspace unless separate `git worktree` paths are explicitly created per worker.
