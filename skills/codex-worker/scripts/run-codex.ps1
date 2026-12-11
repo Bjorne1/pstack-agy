@@ -18,6 +18,8 @@ param(
 
     [string]$Tier = "",
 
+    [string]$Profile = "",
+
     [string]$ConfigFile = "",
 
     [switch]$NoFallback,
@@ -110,6 +112,7 @@ $lastRunFile = Join-Path $WorkDir ".codex-tasks\.last-run.json"
 $plan = @()
 $abortIfDirty = $true
 $resolvedTier = $Tier
+$resolvedProfile = $Profile
 
 if ($Model -ne "") {
     $plan += [PSCustomObject]@{ slug = $Model; effort = $ReasoningEffort; display = $Model }
@@ -123,8 +126,30 @@ if ($Model -ne "") {
     }
 } elseif ($resolvedConfig -ne "") {
     $cfg = Get-Content -LiteralPath $resolvedConfig -Raw -Encoding UTF8 | ConvertFrom-Json
+    $tiersObj = $cfg.tiers
+    $profileName = if ($Profile -ne "") { $Profile.Trim() } elseif ($cfg.PSObject.Properties.Name -contains "active_profile" -and $cfg.active_profile) { "$($cfg.active_profile)".Trim() } else { "" }
+    $providerOrder = @()
+    if ($profileName -ne "") {
+        $profProp = if ($cfg.PSObject.Properties.Name -contains "profiles" -and $cfg.profiles) { $cfg.profiles.PSObject.Properties[$profileName] } else { $null }
+        if (-not $profProp) {
+            Write-Error "[CODEX-WORKER] Profile '$profileName' not found in $resolvedConfig."
+            exit 2
+        }
+        $resolvedProfile = $profileName
+        $profVal = $profProp.Value
+        if ($profVal -is [System.Collections.IEnumerable] -and -not ($profVal -is [string]) -and -not ($profVal -is [PSCustomObject])) {
+            $providerOrder = @($profVal | ForEach-Object { "$_".Trim().ToLower() } | Where-Object { $_ -ne "" })
+        } elseif ($profVal -is [PSCustomObject]) {
+            if ($profVal.PSObject.Properties.Name -contains "tiers" -and $profVal.tiers) {
+                $tiersObj = $profVal.tiers
+            } elseif ($profVal.PSObject.Properties.Name -contains "providers" -and $profVal.providers) {
+                $providerOrder = @($profVal.providers | ForEach-Object { "$_".Trim().ToLower() } | Where-Object { $_ -ne "" })
+            }
+        }
+    }
+
     $tierName = if ($Tier -ne "") { $Tier } elseif ($cfg.default_tier) { "$($cfg.default_tier)" } else { "medium" }
-    $tierProp = $cfg.tiers.PSObject.Properties[$tierName]
+    $tierProp = $tiersObj.PSObject.Properties[$tierName]
     if (-not $tierProp) {
         Write-Error "[CODEX-WORKER] Tier '$tierName' not found in $resolvedConfig."
         exit 2
@@ -143,6 +168,17 @@ if ($Model -ne "") {
     if ($candList.Count -eq 0) {
         Write-Error "[CODEX-WORKER] Tier '$tierName' has no candidates in $resolvedConfig."
         exit 2
+    }
+    if ($providerOrder.Count -gt 0) {
+        $indexed = for ($i = 0; $i -lt $candList.Count; $i++) {
+            $item = $candList[$i]
+            $s = if ($item -is [string]) { $item } else { "$($item.slug)" }
+            $prov = if ($s -match "/") { ($s -split "/", 2)[0].Trim().ToLower() } else { "" }
+            $rank = $providerOrder.IndexOf($prov)
+            if ($rank -lt 0) { $rank = $providerOrder.Count }
+            [PSCustomObject]@{ Rank = $rank; Idx = $i; Item = $item }
+        }
+        $candList = @($indexed | Sort-Object Rank, Idx | ForEach-Object { $_.Item })
     }
     if (-not $fbEnabled) { $candList = @($candList[0]) }
 
@@ -189,7 +225,7 @@ $lastExit = 1
 
 Write-Host "[CODEX-WORKER] Binary  : $codexExe"
 Write-Host "[CODEX-WORKER] WorkDir : $WorkDir"
-Write-Host "[CODEX-WORKER] Sandbox : $Sandbox | ResumeLast: $ResumeLast | Tier: $(if ($resolvedTier) { $resolvedTier } else { '(none)' }) | Candidates: $total"
+Write-Host "[CODEX-WORKER] Sandbox : $Sandbox | ResumeLast: $ResumeLast | Tier: $(if ($resolvedTier) { $resolvedTier } else { '(none)' }) | Profile: $(if ($resolvedProfile) { $resolvedProfile } else { '(default)' }) | Candidates: $total"
 if ($resolvedConfig) { Write-Host "[CODEX-WORKER] Config  : $resolvedConfig" }
 Write-Host "[CODEX-WORKER] Spec    : $SpecFile"
 Write-Host "[CODEX-WORKER] Summary : $SummaryFile"

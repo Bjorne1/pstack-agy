@@ -3,7 +3,7 @@
 The `pstack` plugin is active in this environment.
 
 - **Entry point:** Use `/poteto-mode` for rigorous playbook-driven engineering, or invoke any specialized skill directly (`/how`, `/why`, `/architect`, `/arena`, `/pstack-swarm`, `/interrogate`, `/no-comments`, `/no-prose`, `/tdd`, `/reflect`, `/setup-pstack`, `/poteto-help`, `/codex-worker`).
-- **Model configuration:** Run `/setup-pstack` once to configure both `~/.codex-worker/config.json` (Codex/Magpie workers) and `~/.agents/pstack-models.md` (Antigravity native subagent fallback tiers: `inherit`, `pro`, `flash`, `flash_lite`). To quickly reorder or drop a Magpie provider later, edit `~/.codex-worker/config.json` directly without rerunning `/setup-pstack`.
+- **Model configuration:** Run `/setup-pstack` once to configure both `~/.codex-worker/config.json` (Codex/Magpie workers) and `~/.agents/pstack-models.md` (Antigravity native subagent fallback tiers: `inherit`, `pro`, `flash`, `flash_lite`). To switch provider priority later, change `active_profile` in `~/.codex-worker/config.json` (e.g., `free-first` vs `stable-first`), or pass `--profile <name>` on a single urgent `run-codex.sh` dispatch.
 - **Swarm naming:** To avoid colliding with Antigravity's built-in `/swarm` message-board tool, pstack's fan-out skill is named `/pstack-swarm`.
 - **Context discipline:** Skills and `principle-*` leaves are loaded on demand via `read_file`. Do not preload them unnecessarily.
 

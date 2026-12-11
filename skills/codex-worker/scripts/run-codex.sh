@@ -8,6 +8,7 @@ SANDBOX="workspace-write"
 MODEL=""
 REASONING_EFFORT=""
 TIER=""
+PROFILE=""
 CONFIG_FILE=""
 NO_FALLBACK=0
 RESUME_LAST=0
@@ -23,6 +24,7 @@ while [[ $# -gt 0 ]]; do
     --model)            MODEL="$2"; shift 2 ;;
     --reasoning-effort) REASONING_EFFORT="$2"; shift 2 ;;
     --tier)             TIER="$2"; shift 2 ;;
+    --profile)          PROFILE="$2"; shift 2 ;;
     --config)           CONFIG_FILE="$2"; shift 2 ;;
     --no-fallback)      NO_FALLBACK=1; shift ;;
     --resume-last)      RESUME_LAST=1; shift ;;
@@ -87,6 +89,7 @@ LAST_RUN_FILE="$WORK_DIR/.codex-tasks/.last-run.json"
 PLAN_LINES=()
 ABORT_IF_DIRTY=1
 RESOLVED_TIER="$TIER"
+RESOLVED_PROFILE="$PROFILE"
 
 if [[ -n "$MODEL" ]]; then
   # Explicit --model always takes highest precedence (single candidate, no fallback)
@@ -115,10 +118,12 @@ elif [[ -n "$RESOLVED_CONFIG" ]]; then
     echo "[CODEX-WORKER] python3 is required to parse config file: $RESOLVED_CONFIG" >&2
     exit 127
   fi
-  PLAN_RAW="$(python3 - "$RESOLVED_CONFIG" "$TIER" "$REASONING_EFFORT" "$NO_FALLBACK" << 'PYEOF'
+  PLAN_RAW="$(python3 - "$RESOLVED_CONFIG" "$TIER" "$REASONING_EFFORT" "$NO_FALLBACK" "$PROFILE" << 'PYEOF'
 import json, sys
 
-cfg_path, req_tier, req_effort, no_fb = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4] == "1"
+cfg_path, req_tier, req_effort, no_fb, req_profile = (
+    sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4] == "1", sys.argv[5].strip()
+)
 try:
     cfg = json.load(open(cfg_path, encoding="utf-8"))
 except Exception as e:
@@ -126,6 +131,24 @@ except Exception as e:
     sys.exit(2)
 
 tiers = cfg.get("tiers") or {}
+profiles = cfg.get("profiles") or {}
+profile_name = req_profile or str(cfg.get("active_profile") or "").strip()
+provider_order = None
+
+if profile_name:
+    if profile_name not in profiles:
+        avail = ", ".join(profiles.keys()) or "(none)"
+        print(f"ERROR: Profile '{profile_name}' not found in {cfg_path}. Available: {avail}", file=sys.stderr)
+        sys.exit(2)
+    prof_val = profiles[profile_name]
+    if isinstance(prof_val, list):
+        provider_order = [str(p).strip().lower() for p in prof_val if str(p).strip()]
+    elif isinstance(prof_val, dict):
+        if isinstance(prof_val.get("tiers"), dict):
+            tiers = prof_val["tiers"]
+        elif isinstance(prof_val.get("providers"), list):
+            provider_order = [str(p).strip().lower() for p in prof_val["providers"] if str(p).strip()]
+
 tier_name = req_tier or cfg.get("default_tier") or "medium"
 if tier_name not in tiers:
     print(f"ERROR: Tier '{tier_name}' not found in {cfg_path}. Available: {', '.join(tiers.keys())}", file=sys.stderr)
@@ -133,10 +156,18 @@ if tier_name not in tiers:
 
 tier_cfg = tiers[tier_name]
 tier_effort = str(tier_cfg.get("effort") or "")
-candidates = tier_cfg.get("candidates") or []
+candidates = list(tier_cfg.get("candidates") or [])
 if not candidates:
     print(f"ERROR: Tier '{tier_name}' has no candidates in {cfg_path}.", file=sys.stderr)
     sys.exit(2)
+
+if provider_order:
+    order_map = {p: i for i, p in enumerate(provider_order)}
+    def _prov_rank(item):
+        slug = item if isinstance(item, str) else str(item.get("slug") or "")
+        prov = slug.split("/", 1)[0].strip().lower() if "/" in slug else ""
+        return order_map.get(prov, len(order_map))
+    candidates.sort(key=_prov_rank)
 
 fb_cfg = cfg.get("fallback") or {}
 fb_enabled = fb_cfg.get("enabled", True) and not no_fb
@@ -145,7 +176,7 @@ abort_dirty = 1 if fb_cfg.get("abort_if_workspace_dirty", True) else 0
 if not fb_enabled:
     candidates = candidates[:1]
 
-print(f"META\t{tier_name}\t{abort_dirty}")
+print(f"META\t{tier_name}\t{abort_dirty}\t{profile_name}")
 for c in candidates:
     if isinstance(c, str):
         slug, display, cand_effort = c, c, ""
@@ -163,6 +194,7 @@ PYEOF
     if [[ "$kind" == "META" ]]; then
       RESOLVED_TIER="$col1"
       ABORT_IF_DIRTY="$col2"
+      RESOLVED_PROFILE="$col3"
     elif [[ "$kind" == "CAND" ]]; then
       PLAN_LINES+=("${col1}"$'\t'"${col2}"$'\t'"${col3}")
     fi
@@ -205,7 +237,7 @@ trap 'rm -f "$TMP_LOG"' EXIT
 
 echo "[CODEX-WORKER] Binary  : $CODEX_BIN"
 echo "[CODEX-WORKER] WorkDir : $WORK_DIR"
-echo "[CODEX-WORKER] Sandbox : $SANDBOX | ResumeLast: $RESUME_LAST | Tier: ${RESOLVED_TIER:-(none)} | Candidates: $TOTAL"
+echo "[CODEX-WORKER] Sandbox : $SANDBOX | ResumeLast: $RESUME_LAST | Tier: ${RESOLVED_TIER:-(none)} | Profile: ${RESOLVED_PROFILE:-(default)} | Candidates: $TOTAL"
 if [[ -n "$RESOLVED_CONFIG" ]]; then
   echo "[CODEX-WORKER] Config  : $RESOLVED_CONFIG"
 fi

@@ -90,6 +90,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File "<skill-dir>/scripts/run-codex.ps1
 
 Optional flags supported by `run-codex.sh` (and `-PascalCase` equivalents in `run-codex.ps1`):
 - `--tier <complex|medium|simple>` (`-Tier`): Resolves model, reasoning effort, and provider fallback chain from config.
+- `--profile "<name>"` (`-Profile`): Single-run provider-priority profile override (overrides `active_profile` in `config.json`, e.g., `stable-first` or `free-first`).
 - `--model "<model-slug>"` (`-Model`): Explicit single-run override (bypasses tier fallback).
 - `--reasoning-effort "<level>"` (`-ReasoningEffort`): Explicit single-run thinking effort override (`minimal`, `low`, `medium`, `high`, `xhigh`, `max`, `ultra`).
 - `--config "<path>"` (`-ConfigFile`): Explicit path to a custom `config.json`.
