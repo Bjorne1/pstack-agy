@@ -26,6 +26,8 @@ param(
 
     [switch]$ResumeLast,
 
+    [string]$SessionId = "",
+
     [switch]$SkipGitCheck,
 
     [string[]]$Image = @()
@@ -113,18 +115,35 @@ $plan = @()
 $abortIfDirty = $true
 $resolvedTier = $Tier
 $resolvedProfile = $Profile
+$resumeTargetId = $SessionId.Trim()
+
+if ($ResumeLast -and $resumeTargetId -eq "" -and (Test-Path -LiteralPath $lastRunFile -PathType Leaf)) {
+    try {
+        $lrTmp = Get-Content -LiteralPath $lastRunFile -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($lrTmp.PSObject.Properties.Name -contains "session_id" -and $lrTmp.session_id) {
+            $resumeTargetId = "$($lrTmp.session_id)".Trim()
+        }
+    } catch {}
+}
 
 if ($Model -ne "") {
     $plan += [PSCustomObject]@{ slug = $Model; effort = $ReasoningEffort; display = $Model }
-} elseif ($ResumeLast -and (Test-Path -LiteralPath $lastRunFile -PathType Leaf)) {
+} elseif (($ResumeLast -or $SessionId -ne "") -and (Test-Path -LiteralPath $lastRunFile -PathType Leaf)) {
     try {
         $lr = Get-Content -LiteralPath $lastRunFile -Raw -Encoding UTF8 | ConvertFrom-Json
-        $eff = if ($ReasoningEffort -ne "") { $ReasoningEffort } else { "$($lr.effort)" }
-        $plan += [PSCustomObject]@{ slug = "$($lr.slug)"; effort = $eff; display = if ($lr.display) { "$($lr.display)" } else { "$($lr.slug)" } }
+        $savedSid = if ($lr.PSObject.Properties.Name -contains "session_id" -and $lr.session_id) { "$($lr.session_id)".Trim() } else { "" }
+        if ($SessionId -eq "" -or $savedSid -eq "" -or $SessionId.Trim() -eq $savedSid) {
+            $eff = if ($ReasoningEffort -ne "") { $ReasoningEffort } else { "$($lr.effort)" }
+            $plan += [PSCustomObject]@{ slug = "$($lr.slug)"; effort = $eff; display = if ($lr.display) { "$($lr.display)" } else { "$($lr.slug)" } }
+        }
     } catch {
-        $plan += [PSCustomObject]@{ slug = ""; effort = $ReasoningEffort; display = "(default)" }
+        if ($ResumeLast) {
+            $plan += [PSCustomObject]@{ slug = ""; effort = $ReasoningEffort; display = "(default)" }
+        }
     }
-} elseif ($resolvedConfig -ne "") {
+}
+
+if ($plan.Count -eq 0 -and $resolvedConfig -ne "") {
     $cfg = Get-Content -LiteralPath $resolvedConfig -Raw -Encoding UTF8 | ConvertFrom-Json
     $tiersObj = $cfg.tiers
     $profileName = if ($Profile -ne "") { $Profile.Trim() } elseif ($cfg.PSObject.Properties.Name -contains "active_profile" -and $cfg.active_profile) { "$($cfg.active_profile)".Trim() } else { "" }
@@ -194,7 +213,7 @@ if ($Model -ne "") {
         $eff = if ($ReasoningEffort -ne "") { $ReasoningEffort } elseif ($cEff -ne "") { $cEff } else { $tierEffort }
         $plan += [PSCustomObject]@{ slug = $slug; effort = $eff; display = $disp }
     }
-} else {
+} elseif ($plan.Count -eq 0) {
     if ($Tier -ne "") {
         Write-Warning "[CODEX-WORKER] -Tier '$Tier' requested, but no ~/.codex-worker/config.json found. Falling back to Codex default config."
     }
@@ -225,7 +244,7 @@ $lastExit = 1
 
 Write-Host "[CODEX-WORKER] Binary  : $codexExe"
 Write-Host "[CODEX-WORKER] WorkDir : $WorkDir"
-Write-Host "[CODEX-WORKER] Sandbox : $Sandbox | ResumeLast: $ResumeLast | Tier: $(if ($resolvedTier) { $resolvedTier } else { '(none)' }) | Profile: $(if ($resolvedProfile) { $resolvedProfile } else { '(default)' }) | Candidates: $total"
+Write-Host "[CODEX-WORKER] Sandbox : $Sandbox | ResumeLast: $ResumeLast | SessionId: $(if ($resumeTargetId) { $resumeTargetId } else { '(new)' }) | Tier: $(if ($resolvedTier) { $resolvedTier } else { '(none)' }) | Profile: $(if ($resolvedProfile) { $resolvedProfile } else { '(default)' }) | Candidates: $total"
 if ($resolvedConfig) { Write-Host "[CODEX-WORKER] Config  : $resolvedConfig" }
 Write-Host "[CODEX-WORKER] Spec    : $SpecFile"
 Write-Host "[CODEX-WORKER] Summary : $SummaryFile"
@@ -238,7 +257,8 @@ foreach ($cand in $plan) {
     $preSnapshot = Get-GitSnapshot $WorkDir
 
     $codexArgs = @("exec", "--cd", $WorkDir, "--sandbox", $Sandbox, "--color", "never")
-    if ($ResumeLast) { $codexArgs += @("resume", "--last") }
+    if ($resumeTargetId -ne "") { $codexArgs += @("resume", $resumeTargetId) }
+    elseif ($ResumeLast) { $codexArgs += @("resume", "--last") }
     if ($SkipGitCheck) { $codexArgs += "--skip-git-repo-check" }
     if ($cand.slug -ne "") { $codexArgs += @("--model", $cand.slug) }
     if ($cand.effort -ne "") { $codexArgs += @("-c", "model_reasoning_effort=`"$($cand.effort)`"") }
@@ -274,6 +294,13 @@ foreach ($cand in $plan) {
         } else {
             Write-Host "[CODEX-WORKER] Completed successfully with $(if ($cand.slug) { $cand.slug } else { '(default)' }). Final summary saved to: $SummaryFile"
         }
+        $capturedSessionId = $resumeTargetId
+        foreach ($ln in $capturedLines) {
+            if ($ln -match '^\s*session id:\s*([0-9a-fA-F-]+)\s*$') {
+                $capturedSessionId = $Matches[1]
+                break
+            }
+        }
         $lrDir = Split-Path -Parent $lastRunFile
         if ($lrDir -and -not (Test-Path -LiteralPath $lrDir)) { New-Item -ItemType Directory -Path $lrDir -Force | Out-Null }
         [PSCustomObject]@{
@@ -281,6 +308,8 @@ foreach ($cand in $plan) {
             slug = $cand.slug
             display = $cand.display
             effort = $cand.effort
+            sandbox = $Sandbox
+            session_id = $capturedSessionId
             timestamp = (Get-Date).ToUniversalTime().ToString("o")
         } | ConvertTo-Json | Set-Content -LiteralPath $lastRunFile -Encoding UTF8
         exit 0

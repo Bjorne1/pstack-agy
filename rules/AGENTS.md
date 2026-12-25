@@ -3,39 +3,37 @@
 The `pstack` plugin is active in this environment.
 
 - **Entry point:** Use `/poteto-mode` for rigorous playbook-driven engineering, or invoke any specialized skill directly (`/how`, `/why`, `/architect`, `/arena`, `/pstack-swarm`, `/interrogate`, `/no-comments`, `/no-prose`, `/tdd`, `/reflect`, `/setup-pstack`, `/poteto-help`, `/codex-worker`).
-- **Model configuration:** Run `/setup-pstack` once to configure both `~/.codex-worker/config.json` (Codex/Magpie workers) and `~/.agents/pstack-models.md` (Antigravity native subagent fallback tiers: `inherit`, `pro`, `flash`, `flash_lite`). To switch provider priority later, change `active_profile` in `~/.codex-worker/config.json` (e.g., `free-first` vs `stable-first`), or pass `--profile <name>` on a single urgent `run-codex.sh` dispatch.
+- **Model & backend configuration:** Read `<workspace>/.agents/pstack-models.md` (project override) if present, otherwise `~/.agents/pstack-models.md`. Run `/setup-pstack` to configure both the subagent execution backend (`subagent_backend`) and per-role models (`~/.agents/pstack-models.md` for Antigravity native tiers `inherit`, `pro`, `flash`, `flash_lite`; `~/.codex-worker/config.json` when using `codex-worker`).
 - **Swarm naming:** To avoid colliding with Antigravity's built-in `/swarm` message-board tool, pstack's fan-out skill is named `/pstack-swarm`.
 - **Context discipline:** Skills and `principle-*` leaves are loaded on demand via `read_file`. Do not preload them unnecessarily.
 
-## pstack × codex-worker Routing (All-in Codex Worker)
+## Subagent Backend Routing (Configurable)
 
-Whenever `/poteto-mode` or any pstack skill dispatches a subagent, **default unconditionally to the bundled `codex-worker` skill** (`skills/codex-worker/SKILL.md` + `scripts/run-codex.sh` / `run-codex.ps1`) instead of `invoke_subagent`. Fall back to native `invoke_subagent` (`~/.agents/pstack-models.md`) **only** when:
-1. The user explicitly asks for native subagents ("不用 codex" / "用原生"), OR
-2. `run-codex.sh` fails with exit code `127` (`codex` binary not found), OR
-3. The task requires Antigravity-exclusive capabilities listed in "Keep on Antigravity" below.
+Before `/poteto-mode` or any pstack skill dispatches a subagent, resolve `subagent_backend` in this order:
 
-### Default Route: `codex-worker`
+1. **Per-turn user override:** If the user explicitly asks for native subagents ("不用 codex" / "用原生" / "用主模型") → `native`; if they explicitly ask for Codex ("用 codex" / "派给 codex-worker") → `codex-worker`.
+2. **Settings file (`# subagent_backend:` line):** Check `<workspace>/.agents/pstack-models.md` first, then `~/.agents/pstack-models.md`:
+   - `# subagent_backend: native` → **`native`**
+   - `# subagent_backend: codex-worker` → **`codex-worker`**
+3. **Default when `# subagent_backend:` is absent:** Use `codex-worker` if `~/.codex-worker/config.json` (or `<workspace>/.codex-tasks/config.json`) exists; otherwise `native`.
 
-Keep the Antigravity main agent (Neon) as Architect, Spec Writer, Translator, and Code Reviewer, and delegate all execution to `codex-worker`:
+### Route A: `native` (Antigravity Native `invoke_subagent`)
 
-- **Code writing, UI implementation, tests & E2E (`--sandbox workspace-write`)**:
-  - **Complex backend / architecture / hard root-cause bugfix / multi-file refactoring / `perf-issue` / `hillclimb`**: `--tier complex`
-  - **Frontend admin pages & UI**: `--tier complex --reasoning-effort medium` (reuses `complex` provider/fallback chain at `medium` reasoning effort)
-  - **Standard features, scoped refactoring, frontend pure-logic layer (API/store/types), routine bugfix**: `--tier medium`
-  - **Browser E2E tests** (via `wsl-ego-browser`, only when needed; skip E2E by default for backend-only or simple static UI tweaks unless explicitly requested): `--tier medium` (or `--tier simple` for narrow checks)
-  - **Simple single-file edits, mechanical renames, unit tests, `comment-sicko` (`/no-comments`)**: `--tier simple`
-- **Deep read-only codebase research (`--sandbox read-only`)**:
-  - `/how`, `investigation`, `blast-radius`, large log/trace analysis: `--tier simple` (or `--tier medium` for deep multi-module audits).
-  - **Translation rule**: Have Codex write structured facts, file paths, and call chains to `summary.md`. The Antigravity main agent MUST rewrite those findings into clear, natural prose for the user (overriding `/how`'s "do not substantially rewrite" rule).
+- Dispatch subagents directly via Antigravity's native `invoke_subagent` tool (`TypeName: "poteto-agent"`, `"self"`, or `"research"`). Do **not** load or invoke `codex-worker`.
+- Resolve each role's `Model` tier from `pstack-models.md` (`inherit`, `pro`, `flash`, or `flash_lite`). Use `inherit` (or `inherit-parent` / `auto`, which omits `Model` or passes `"inherit"`) to run subagents on Antigravity's current main model.
+- Use `Workspace: "share"` (or `"branch"`) for write workers and `"inherit"` for read-only reviewers.
 
-### Keep on Antigravity (Main Agent or Native `invoke_subagent`)
+### Route B: `codex-worker` (Codex CLI + Magpie)
 
-- **Orchestration & communication**: Requirement clarification, architecture design, spec authoring, independent `git diff` review, and prose/editorial judgment (`judgment and prose`).
-- **Antigravity-exclusive capabilities**: Tasks requiring Antigravity MCP tools or reading Antigravity session transcripts (`/recall`, `worktree-cleanup`).
-- **Explicit user override**: High-craft visual pages or tasks where the user explicitly asks the main agent (Neon) to write directly or use native `invoke_subagent`.
+- Load `skills/codex-worker/SKILL.md` on demand and follow its **pstack Subagent Tier Mapping & Guardrails** section (`scripts/run-codex.sh` / `run-codex.ps1`).
+- Keep the Antigravity main agent as Architect, Spec Writer, Translator, and Code Reviewer; never let Codex run `git commit`, `git push`, `git reset --hard`, or open PRs.
+- Fall back to native `invoke_subagent` when `run-codex.sh` fails with exit code `127` (`codex` binary not found), or when the task requires Antigravity-exclusive capabilities (MCP tools, Antigravity session transcripts `/recall`, `worktree-cleanup`, or high-craft visual pages requested directly on the main agent).
 
-### Precedence & Guardrails
+## Subagent Delegation Discipline (Main Agent)
 
-- **Git ownership (overrides pstack worker/feature commit rules)**: Never let Codex run `git commit`, `git push`, `git reset --hard`, or open PRs. All Codex edits stay in the working tree; the Antigravity main agent owns `git diff` review, independent verification, `git commit`, and PR creation.
-- **Spec hygiene & doc rule**: Never inline full `pstack` skill or principle docs into `.codex-tasks/<task-id>-spec.md`. Write concise specs with exact goal, interfaces, file boundaries, forbidden edits, and verification commands. Ephemeral files inside `.codex-tasks/` (auto-ignored via `.git/info/exclude`) are runtime handoff files, not project documentation.
-- **Sequential writes in one workspace**: Run `codex-worker` write tasks sequentially in the main workspace unless separate `git worktree` paths are explicitly created per worker.
+Apply these guardrails whenever delegating implementation or review work (whether via `/poteto-mode` or direct user request, especially when dispatching to faster execution models such as `Gemini Helium (High)`):
+
+- **Pre-map blast radius before dispatch:** Use CodeGraph / `rg` to trace all peripheral touchpoints before writing the brief — framework wiring (e.g. `@MapperScan`, bean names), shared utilities used by legacy paths, DB/DTO field limits, scheduled/sync jobs, and sibling entry points — and list every target file explicitly rather than expecting the worker to discover them.
+- **Slice large changes by seam:** Do not bundle a new core engine and all peripheral caller/adapter changes into a single oversized subagent task. Split into focused units (core logic + unit tests vs. peripheral callers/persistence/jobs) to keep worker context sharp.
+- **Spell out non-obvious invariants:** Verify existing helper semantics before delegating and state tricky edge cases explicitly in the brief (e.g. downward score/boundary rules, negative/null guards, version/tenant isolation, transaction boundaries).
+- **Reuse reviewer sessions on follow-up audits:** When using `codex-worker` (`--sandbox read-only`) for round 2+ re-audits of the same task, pass `--resume-last` (`-ResumeLast`) by default to reuse the warmed prompt cache; only start a fresh session when the user requests a blind audit or the resumed run fails.

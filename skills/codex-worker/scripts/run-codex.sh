@@ -12,6 +12,7 @@ PROFILE=""
 CONFIG_FILE=""
 NO_FALLBACK=0
 RESUME_LAST=0
+SESSION_ID=""
 SKIP_GIT_CHECK=0
 IMAGES=()
 
@@ -28,6 +29,7 @@ while [[ $# -gt 0 ]]; do
     --config)           CONFIG_FILE="$2"; shift 2 ;;
     --no-fallback)      NO_FALLBACK=1; shift ;;
     --resume-last)      RESUME_LAST=1; shift ;;
+    --session-id)       SESSION_ID="$2"; shift 2 ;;
     --skip-git-check)   SKIP_GIT_CHECK=1; shift ;;
     --image)            IMAGES+=("$2"); shift 2 ;;
     *)
@@ -85,35 +87,54 @@ fi
 
 LAST_RUN_FILE="$WORK_DIR/.codex-tasks/.last-run.json"
 
-# Build candidate execution plan: tab-separated lines of: slug<TAB>effort<TAB>display
+# Build candidate execution plan: \x1f-separated lines of: slug<US>effort<US>display
 PLAN_LINES=()
 ABORT_IF_DIRTY=1
 RESOLVED_TIER="$TIER"
 RESOLVED_PROFILE="$PROFILE"
+RESUME_TARGET_ID="$SESSION_ID"
 
-if [[ -n "$MODEL" ]]; then
-  # Explicit --model always takes highest precedence (single candidate, no fallback)
-  PLAN_LINES+=("${MODEL}"$'\t'"${REASONING_EFFORT}"$'\t'"${MODEL}")
-elif [[ "$RESUME_LAST" -eq 1 && -f "$LAST_RUN_FILE" ]] && command -v python3 >/dev/null 2>&1; then
-  # Pin the exact model from the previous successful run to avoid session provider/model mismatch
-  PINNED="$(python3 - "$LAST_RUN_FILE" "$REASONING_EFFORT" << 'PYEOF'
+if [[ "$RESUME_LAST" -eq 1 && -z "$RESUME_TARGET_ID" && -f "$LAST_RUN_FILE" ]] && command -v python3 >/dev/null 2>&1; then
+  RESUME_TARGET_ID="$(python3 - "$LAST_RUN_FILE" << 'PYEOF'
 import json, sys
 try:
     d = json.load(open(sys.argv[1], encoding="utf-8"))
+    print(str(d.get("session_id") or "").strip())
+except Exception:
+    pass
+PYEOF
+)"
+fi
+
+if [[ -n "$MODEL" ]]; then
+  # Explicit --model always takes highest precedence (single candidate, no fallback)
+  PLAN_LINES+=("${MODEL}"$'\x1f'"${REASONING_EFFORT}"$'\x1f'"${MODEL}")
+elif [[ ("$RESUME_LAST" -eq 1 || -n "$SESSION_ID") && -f "$LAST_RUN_FILE" ]] && command -v python3 >/dev/null 2>&1; then
+  # Pin the exact model from the previous successful run to avoid session provider/model mismatch
+  PINNED="$(python3 - "$LAST_RUN_FILE" "$REASONING_EFFORT" "$SESSION_ID" << 'PYEOF'
+import json, sys
+try:
+    d = json.load(open(sys.argv[1], encoding="utf-8"))
+    req_sid = sys.argv[3].strip()
+    saved_sid = str(d.get("session_id") or "").strip()
+    if req_sid and saved_sid and req_sid != saved_sid:
+        sys.exit(0)
     slug = str(d.get("slug") or "")
     effort = sys.argv[2] or str(d.get("effort") or "")
     display = str(d.get("display") or slug)
-    print(f"{slug}\t{effort}\t{display}")
+    print(f"{slug}\x1f{effort}\x1f{display}")
 except Exception:
     pass
 PYEOF
 )"
   if [[ -n "$PINNED" ]]; then
     PLAN_LINES+=("$PINNED")
-  else
-    PLAN_LINES+=(""$'\t'"${REASONING_EFFORT}"$'\t'"(default)")
+  elif [[ "$RESUME_LAST" -eq 1 ]]; then
+    PLAN_LINES+=(""$'\x1f'"${REASONING_EFFORT}"$'\x1f'"(default)")
   fi
-elif [[ -n "$RESOLVED_CONFIG" ]]; then
+fi
+
+if [[ "${#PLAN_LINES[@]}" -eq 0 && -n "$RESOLVED_CONFIG" ]]; then
   if ! command -v python3 >/dev/null 2>&1; then
     echo "[CODEX-WORKER] python3 is required to parse config file: $RESOLVED_CONFIG" >&2
     exit 127
@@ -176,7 +197,7 @@ abort_dirty = 1 if fb_cfg.get("abort_if_workspace_dirty", True) else 0
 if not fb_enabled:
     candidates = candidates[:1]
 
-print(f"META\t{tier_name}\t{abort_dirty}\t{profile_name}")
+print(f"META\x1f{tier_name}\x1f{abort_dirty}\x1f{profile_name}")
 for c in candidates:
     if isinstance(c, str):
         slug, display, cand_effort = c, c, ""
@@ -187,23 +208,23 @@ for c in candidates:
     if not slug:
         continue
     eff = req_effort or cand_effort or tier_effort
-    print(f"CAND\t{slug}\t{eff}\t{display}")
+    print(f"CAND\x1f{slug}\x1f{eff}\x1f{display}")
 PYEOF
 )"
-  while IFS=$'\t' read -r kind col1 col2 col3; do
+  while IFS=$'\x1f' read -r kind col1 col2 col3; do
     if [[ "$kind" == "META" ]]; then
       RESOLVED_TIER="$col1"
       ABORT_IF_DIRTY="$col2"
       RESOLVED_PROFILE="$col3"
     elif [[ "$kind" == "CAND" ]]; then
-      PLAN_LINES+=("${col1}"$'\t'"${col2}"$'\t'"${col3}")
+      PLAN_LINES+=("${col1}"$'\x1f'"${col2}"$'\x1f'"${col3}")
     fi
   done <<< "$PLAN_RAW"
-else
+elif [[ "${#PLAN_LINES[@]}" -eq 0 ]]; then
   if [[ -n "$TIER" ]]; then
     echo "[CODEX-WORKER] Note: --tier '$TIER' requested, but no ~/.codex-worker/config.json found. Falling back to Codex default config." >&2
   fi
-  PLAN_LINES+=(""$'\t'"${REASONING_EFFORT}"$'\t'"(default)")
+  PLAN_LINES+=(""$'\x1f'"${REASONING_EFFORT}"$'\x1f'"(default)")
 fi
 
 if [[ "${#PLAN_LINES[@]}" -eq 0 ]]; then
@@ -237,7 +258,7 @@ trap 'rm -f "$TMP_LOG"' EXIT
 
 echo "[CODEX-WORKER] Binary  : $CODEX_BIN"
 echo "[CODEX-WORKER] WorkDir : $WORK_DIR"
-echo "[CODEX-WORKER] Sandbox : $SANDBOX | ResumeLast: $RESUME_LAST | Tier: ${RESOLVED_TIER:-(none)} | Profile: ${RESOLVED_PROFILE:-(default)} | Candidates: $TOTAL"
+echo "[CODEX-WORKER] Sandbox : $SANDBOX | ResumeLast: $RESUME_LAST | SessionId: ${RESUME_TARGET_ID:-(new)} | Tier: ${RESOLVED_TIER:-(none)} | Profile: ${RESOLVED_PROFILE:-(default)} | Candidates: $TOTAL"
 if [[ -n "$RESOLVED_CONFIG" ]]; then
   echo "[CODEX-WORKER] Config  : $RESOLVED_CONFIG"
 fi
@@ -246,7 +267,7 @@ echo "[CODEX-WORKER] Summary : $SUMMARY_FILE"
 
 for line in "${PLAN_LINES[@]}"; do
   ATTEMPT=$((ATTEMPT + 1))
-  IFS=$'\t' read -r CAND_MODEL CAND_EFFORT CAND_DISPLAY <<< "$line"
+  IFS=$'\x1f' read -r CAND_MODEL CAND_EFFORT CAND_DISPLAY <<< "$line"
 
   rm -f "$SUMMARY_FILE"
   : > "$TMP_LOG"
@@ -254,7 +275,9 @@ for line in "${PLAN_LINES[@]}"; do
   PRE_SNAPSHOT="$(git_snapshot)"
 
   ARGS=("exec" "--cd" "$WORK_DIR" "--sandbox" "$SANDBOX" "--color" "never")
-  if [[ "$RESUME_LAST" -eq 1 ]]; then
+  if [[ -n "$RESUME_TARGET_ID" ]]; then
+    ARGS+=("resume" "$RESUME_TARGET_ID")
+  elif [[ "$RESUME_LAST" -eq 1 ]]; then
     ARGS+=("resume" "--last")
   fi
   if [[ "$SKIP_GIT_CHECK" -eq 1 ]]; then
@@ -290,17 +313,29 @@ for line in "${PLAN_LINES[@]}"; do
     else
       echo "[CODEX-WORKER] Completed successfully with ${CAND_MODEL:-(default)} (${CAND_EFFORT:-(default)}). Final summary saved to: $SUMMARY_FILE"
     fi
-    # Record last successful run for Stage 5 --resume-last consistency
+    # Record last successful run (including session_id) for --resume-last precision
     if command -v python3 >/dev/null 2>&1; then
       mkdir -p "$(dirname "$LAST_RUN_FILE")"
-      python3 - "$LAST_RUN_FILE" "$RESOLVED_TIER" "$CAND_MODEL" "$CAND_DISPLAY" "$CAND_EFFORT" << 'PYEOF'
-import datetime, json, sys
-path, tier, slug, display, effort = sys.argv[1:6]
+      python3 - "$LAST_RUN_FILE" "$RESOLVED_TIER" "$CAND_MODEL" "$CAND_DISPLAY" "$CAND_EFFORT" "$SANDBOX" "$TMP_LOG" "$RESUME_TARGET_ID" << 'PYEOF'
+import datetime, json, re, sys
+path, tier, slug, display, effort, sandbox, log_path, fallback_sid = sys.argv[1:9]
+session_id = fallback_sid.strip()
+try:
+    with open(log_path, encoding="utf-8", errors="ignore") as lf:
+        for line in lf:
+            m = re.match(r"^\s*session id:\s*([0-9a-fA-F-]+)\s*$", line)
+            if m:
+                session_id = m.group(1)
+                break
+except Exception:
+    pass
 data = {
     "tier": tier,
     "slug": slug,
     "display": display,
     "effort": effort,
+    "sandbox": sandbox,
+    "session_id": session_id,
     "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(),
 }
 with open(path, "w", encoding="utf-8") as f:

@@ -95,7 +95,8 @@ Optional flags supported by `run-codex.sh` (and `-PascalCase` equivalents in `ru
 - `--reasoning-effort "<level>"` (`-ReasoningEffort`): Explicit single-run thinking effort override (`minimal`, `low`, `medium`, `high`, `xhigh`, `max`, `ultra`).
 - `--config "<path>"` (`-ConfigFile`): Explicit path to a custom `config.json`.
 - `--no-fallback` (`-NoFallback`): Try only the primary candidate of the selected tier.
-- `--resume-last` (`-ResumeLast`): Resumes the most recent Codex session in `--work-dir` (Stage 5 rework). Automatically pins the exact model slug recorded in `.codex-tasks/.last-run.json`.
+- `--resume-last` (`-ResumeLast`): Resumes the previous `codex-worker` session in `--work-dir` (for Stage 5 rework **and** round 2+ read-only re-audits). Uses the exact `session_id` and model slug recorded in `.codex-tasks/.last-run.json` (falling back to Codex's `--last` if no `session_id` was saved), preventing accidental takeover of unrelated manual Codex chats.
+- `--session-id "<uuid>"` (`-SessionId`): Resumes a specific Codex session UUID directly instead of reading `.codex-tasks/.last-run.json`.
 - `--skip-git-check` (`-SkipGitCheck`): Allows execution outside a Git repository when explicitly requested.
 - `--image "<file-path>"` (`-Image`): Attaches reference screenshot/mockup file(s) to the prompt.
 
@@ -127,3 +128,25 @@ Optional flags supported by `run-codex.sh` (and `-PascalCase` equivalents in `ru
   2. Files created/modified by Codex;
   3. Your independent review & test verification results;
   4. Remind the user that changes are ready in the working tree for their final look or `git commit`.
+---
+
+## pstack Subagent Tier Mapping & Guardrails
+
+When invoked as the active `subagent_backend: codex-worker` from `/poteto-mode` or any pstack skill, keep the Antigravity main agent as Architect, Spec Writer, Translator, and Code Reviewer, and apply this tier mapping:
+
+- **Code writing, UI implementation, tests & E2E (`--sandbox workspace-write`)**:
+  - **Complex backend / architecture / hard root-cause bugfix / multi-file refactoring / `perf-issue` / `hillclimb`**: `--tier complex`
+  - **Frontend admin pages & UI**: `--tier complex --reasoning-effort medium` (reuses `complex` provider/fallback chain at `medium` reasoning effort)
+  - **Standard features, scoped refactoring, frontend pure-logic layer (API/store/types), routine bugfix**: `--tier medium`
+  - **Browser E2E tests** (via `wsl-ego-browser`, only when needed; skip E2E by default for backend-only or simple static UI tweaks unless explicitly requested): `--tier medium` (or `--tier simple` for narrow checks)
+  - **Simple single-file edits, mechanical renames, unit tests, `comment-sicko` (`/no-comments`)**: `--tier simple`
+- **Deep read-only codebase research & code audits (`--sandbox read-only`)**:
+  - `/how`, `investigation`, `blast-radius`, large log/trace analysis, independent code review: `--tier simple` (or `--tier medium` for deep multi-module audits).
+  - **Multi-round re-audits (cache reuse)**: When dispatching round 2+ read-only re-audits to verify rework fixes on the same task, **default to `--resume-last` (`-ResumeLast`)** so Codex reuses the warmed round-1 context and prompt cache instead of paying a fresh ~20K cold start and re-reading the entire codebase. Start a fresh session only when the user explicitly requests a blind independent audit, the scope changed materially, or the resumed run fails.
+  - **Translation rule**: Have Codex write structured facts, file paths, and call chains to `summary.md`. The Antigravity main agent MUST rewrite those findings into clear, natural prose for the user (overriding `/how`'s "do not substantially rewrite" rule).
+
+### Precedence & Guardrails (pstack)
+
+- **Git ownership (overrides pstack worker/feature commit rules)**: Never let Codex run `git commit`, `git push`, `git reset --hard`, or open PRs. All Codex edits stay in the working tree; the Antigravity main agent owns `git diff` review, independent verification, `git commit`, and PR creation.
+- **Spec hygiene & doc rule**: Never inline full `pstack` skill or principle docs into `.codex-tasks/<task-id>-spec.md`. Write concise specs with exact goal, interfaces, file boundaries, forbidden edits, and verification commands. Ephemeral files inside `.codex-tasks/` (auto-ignored via `.git/info/exclude`) are runtime handoff files, not project documentation.
+- **Sequential writes in one workspace**: Run `codex-worker` write tasks sequentially in the main workspace unless separate `git worktree` paths are explicitly created per worker.
