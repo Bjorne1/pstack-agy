@@ -1,6 +1,6 @@
 ---
 name: setup-pstack
-description: Configure pstack's subagent execution backend (Antigravity native vs bundled codex-worker), per-role models, and reasoning budget. Writes ~/.agents/pstack-models.md (and ~/.codex-worker/config.json when codex-worker is selected). Use for /setup-pstack, "configure pstack models", "pstack budget", or changing pstack/codex-worker model choices.
+description: Configure pstack's per-role models and reasoning budget in ~/.agents/pstack-models.md (and optionally initialize ~/.codex-worker/config.json for /poteto-mode audits). Use for /setup-pstack, "configure pstack models", "pstack budget", or changing pstack/codex-worker model choices.
 ---
 
 # Setup pstack
@@ -9,24 +9,19 @@ Write pstack's model settings, one model per role:
 
 - **Cursor:** `~/.cursor/rules/pstack-models.mdc`, an always-applied rule.
 - **Claude Code:** `~/.claude/rules/pstack-models.md`. Claude Code loads every file in `~/.claude/rules/` into each new session.
-- **Antigravity & every other harness** (Codex, Pi, OpenCode, and others): `~/.agents/pstack-models.md` (with optional project-level override at `<workspace>/.agents/pstack-models.md`). These harnesses don't load it on their own, so pstack skills (and in Antigravity, the plugin's `rules/AGENTS.md` pointer) read this file when they pick a backend and model.
+- **Antigravity & every other harness** (Codex, Pi, OpenCode, and others): `~/.agents/pstack-models.md` (with optional project-level override at `<workspace>/.agents/pstack-models.md`). These harnesses don't load it on their own, so pstack skills (and in Antigravity, the plugin's `rules/AGENTS.md` pointer) read this file when they pick a model.
 
 "The settings file" below means the file for your harness. In Claude Code, if that file is missing, read `~/.agents/pstack-models.md` instead, where older versions of this skill wrote it.
 
 ## Steps
 
-### 0. Subagent backend selection (Antigravity only)
+### 0. Optional Codex Worker audit setup (Antigravity only)
 
-In Antigravity, ask the user (prefer `ask_question`) which default subagent execution backend to record as `# subagent_backend:` in `~/.agents/pstack-models.md`:
+In Antigravity, pstack dispatches subagents natively via `invoke_subagent`, while `/poteto-mode` runs post-change read-only audits through bundled `codex-worker`.
 
-- `native` — Dispatch subagents with Antigravity's native `invoke_subagent` (set roles to `inherit` to use Antigravity's main model, or mix `inherit` / `pro` / `flash` / `flash_lite`).
-- `codex-worker` — Dispatch coding, refactoring, tests, and read-only codebase research through bundled `codex-worker` (local Codex CLI + Magpie), keeping Antigravity native subagents as fallback / MCP-only.
-
-If the user chooses **`native`**: skip Codex Worker setup and continue directly to step 1.
-
-If the user chooses **`codex-worker`**: check whether the bundled `../codex-worker/resources/setup-guide.md` exists and local `codex` CLI is available (`command -v codex` or `~/.codex/packages/standalone/current/bin/codex`).
-- **If available:** Follow `../codex-worker/resources/setup-guide.md` end-to-end first (auto-discover Magpie/Codex models via `../codex-worker/scripts/discover-models.sh` or `discover-models.ps1`, capture budget and provider priority, confirm once, and write `~/.codex-worker/config.json`). In step 3 below, recommend the **`small`** Antigravity native preset (`flash` / `flash_lite`, keeping only `judgment and prose` on `inherit`) to preserve Antigravity Pro quota.
-- **If unavailable:** Note briefly that local `codex` CLI was not found, switch `# subagent_backend:` to `native`, and continue to step 1.
+Check whether local `codex` CLI is available (`command -v codex` or `~/.codex/packages/standalone/current/bin/codex`) and whether `~/.codex-worker/config.json` (or `<workspace>/.codex-tasks/config.json`) already exists:
+- **If available and missing (or user asked to configure `codex-worker`):** Offer to initialize/update `~/.codex-worker/config.json` via `../codex-worker/resources/setup-guide.md` (you may include a dedicated `review` tier in `tiers` for `/poteto-mode` audits; otherwise audits fall back to `--tier complex --reasoning-effort medium`).
+- **If already configured or unavailable:** Skip Codex Worker setup and continue directly to step 1.
 
 ### 1. Detect available models
 
@@ -37,7 +32,7 @@ Enumerate the model slugs you can pass to a subagent in this session (Antigravit
 
 ### 2. Load current state
 
-The default role-to-model mapping is the rule shape shown in step 5 below. If the settings file already exists, read it and treat its `# subagent_backend`, `# budget` line, and its role values as the current choices. Otherwise start from those defaults. A line whose role is not in step 5, such as `hardest tasks`, `architect runners`, `reflect tooling`, or `why investigators`, is from a retired role. Drop it.
+The default role-to-model mapping is the rule shape shown in step 5 below. If the settings file already exists, read it and treat its `# budget` line and its role values as the current choices. Otherwise start from those defaults. Drop any legacy `# subagent_backend:` line and any line whose role is not in step 5, such as `hardest tasks`, `architect runners`, `reflect tooling`, or `why investigators`.
 
 Older defaults put another Gemini model, then `gemini-4-neon-high`, in the panel seat. So in any settings file, a `gemini-4-neon-high` entry, or a `gemini-4-*` entry other than `gemini-4-neon-*`, in a panel role (`arena runners`, `arena cross-judge pool`, `interrogate reviewers`) is an old default. Each one becomes `gemini-4-neon-xhigh`. A Gemini 4 Neon entry at any other level is the user's choice and stays. Tell the user which entries you replaced.
 
@@ -67,7 +62,7 @@ Every other value is the user's choice and stays, including an old slug in any o
 
 - **In other harnesses:** Families are the ones Phase A of the **arena** skill defines, so Fable is its own family. Each role has a target effort, which is its default's effort moved by the budget. `large` keeps it, `medium` lowers it one step, and `small` lowers it two steps, on the ladder `xhigh` > `high` > `medium` > `low`. No role runs above `xhigh`, and a target at the bottom of the ladder stays there. Most defaults are at `xhigh`, and each budget label names where those land. Set the effort token of every real slug in the role, panel entries included, to the role's target. The effort token is the last token, or the one before a trailing `fast`. If the result is not a detected slug, use the same family's detected slug with the highest effort at or below the target, else mark the role as needing a choice. `inherit-parent` and `auto` do not change. So `medium` turns `claude-opus-5-5-xhigh-fast` into `claude-opus-5-5-high-fast` and `claude-opus-5-5-high-fast` into `claude-opus-5-5-medium-fast`, and `small` turns them into `claude-opus-5-5-medium-fast` and `claude-opus-5-5-low-fast`. Opus 5.5 always runs its `-fast` slug, so every Opus 5.5 value ends in `-fast`. Fable 5.2 and Gemini have no fast slug, so never write one. Gemini 4 Neon slugs run from `low` to `xhigh` with no `max` or `fast` slug, so its seat runs at `gemini-4-neon-xhigh`, its top slug. A Gemini 4 Neon entry in a panel role takes its own target, `xhigh` moved by the budget, so `large` keeps `gemini-4-neon-xhigh`, `medium` writes `gemini-4-neon-high`, and `small` writes `gemini-4-neon-medium`.
 
-**(c) Show the roles and confirm.** Show every role with its model (and `# subagent_backend` in Antigravity), marking any real slug not in the detected set as needing a choice. Also list each line step 2 dropped. Ask whether to accept as-is or change specific roles, offering the detected models at `xhigh` or below plus `inherit-parent` and `auto` (both mean: this role runs on the parent chat model, which is how Auto users stay on Auto) as the options. Prefer your structured-question tool over free text. For panel roles (arena runners, interrogate reviewers) the value is a list, and one subagent runs per entry, alias entries included, so the list length sets the count. `arena cross-judge pool` is also a list, but Arena runs one judge. It tries only values from a vendor other than the parent's, in list order, so order it by preference. Fable and the other Claude models are one vendor. An `inherit-parent` or `auto` value never judges. `swarm workers` is the default model for every worker unless a race or comparison assigns another model per arm.
+**(c) Show the roles and confirm.** Show every role with its model, marking any real slug not in the detected set as needing a choice. Also list each line step 2 dropped. Ask whether to accept as-is or change specific roles, offering the detected models at `xhigh` or below plus `inherit-parent` and `auto` (both mean: this role runs on the parent chat model, which is how Auto users stay on Auto) as the options. Prefer your structured-question tool over free text. For panel roles (arena runners, interrogate reviewers) the value is a list, and one subagent runs per entry, alias entries included, so the list length sets the count. `arena cross-judge pool` is also a list, but Arena runs one judge. It tries only values from a vendor other than the parent's, in list order, so order it by preference. Fable and the other Claude models are one vendor. An `inherit-parent` or `auto` value never judges. `swarm workers` is the default model for every worker unless a race or comparison assigns another model per arm.
 
 ### 4. Validate
 
@@ -75,7 +70,7 @@ Every real slug written must be in the detected set and at `xhigh` or below. `in
 
 ### 5. Write the rule
 
-Write the settings file with the `# defaults: 3` line, `# subagent_backend: <native|codex-worker>` (in Antigravity), a `# budget` line with the chosen label and the effort that label names, and one line per role, using the same labels poteto-mode uses. In Cursor, include the frontmatter below with `alwaysApply: true`. In other harnesses, write the settings file without the frontmatter (start at the first `#` line). Overwrite the whole file so re-runs stay idempotent. Shape:
+Write the settings file with the `# defaults: 3` line, a `# budget` line with the chosen label and the effort that label names, and one line per role, using the same labels poteto-mode uses. In Cursor, include the frontmatter below with `alwaysApply: true`. In other harnesses, write the settings file without the frontmatter (start at the first `#` line). Overwrite the whole file so re-runs stay idempotent. Shape:
 
 ```
 ---
@@ -85,7 +80,6 @@ alwaysApply: true
 # pstack model configuration. One line per role. Delete a line to fall back to the skill default.
 # `inherit-parent` or `auto` as a value: the role runs on the parent chat model (omit the subagent `model` and spawn a general-purpose subagent). Alias entries in a panel list still count toward its fan-out.
 # defaults: 3
-# subagent_backend: native
 # budget: large (xhigh)
 feature, refactoring: claude-opus-5-5-xhigh-fast
 bug-fix: claude-opus-5-5-xhigh-fast
@@ -100,7 +94,7 @@ interrogate reviewers: claude-fable-5-2-high, claude-opus-5-5-high-fast, gemini-
 
 ### 6. Confirm
 
-Tell the user which file(s) were written (`~/.agents/pstack-models.md`, plus `~/.codex-worker/config.json` if `codex-worker` was selected in step 0). In Cursor and Claude Code, it applies to new sessions. In Antigravity, pstack skills read `# subagent_backend` and role tiers from `~/.agents/pstack-models.md` (with optional `<workspace>/.agents/pstack-models.md` override), and `codex-worker` reads `~/.codex-worker/config.json` when active. Re-running `/setup-pstack` updates both idempotently.
+Tell the user which file(s) were written (`~/.agents/pstack-models.md`, plus `~/.codex-worker/config.json` if updated in step 0). In Cursor and Claude Code, it applies to new sessions. In Antigravity, pstack skills read role tiers from `~/.agents/pstack-models.md` (with optional `<workspace>/.agents/pstack-models.md` override), and `codex-worker` reads `~/.codex-worker/config.json` for `/poteto-mode` audits and explicit Codex dispatches. Re-running `/setup-pstack` updates them idempotently.
 
 ### 7. Offer a verification skill (optional)
 

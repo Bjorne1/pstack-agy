@@ -52,6 +52,7 @@ This skill delegates model slug resolution, reasoning effort, and provider failo
    - Feature / refactoring: [implementation-task.md](./resources/implementation-task.md)
    - Bug investigation & fix: [bugfix-task.md](./resources/bugfix-task.md)
    - Read-only exploration / second opinion: [research-task.md](./resources/research-task.md)
+   - Post-change code audit (`/poteto-mode` or standalone): [audit-task.md](./resources/audit-task.md)
 2. Write the filled specification to `<workspace>/.codex-tasks/<task-id>-spec.md` (e.g., `.codex-tasks/001-auth-middleware-spec.md`).
 3. Always keep the rule in the spec forbidding Codex from running `git commit`, `git push`, `git reset --hard`, or `git checkout --` so every modification remains visible in the working tree for your inspection.
 
@@ -130,9 +131,18 @@ Optional flags supported by `run-codex.sh` (and `-PascalCase` equivalents in `ru
   4. Remind the user that changes are ready in the working tree for their final look or `git commit`.
 ---
 
-## pstack Subagent Tier Mapping & Guardrails
+## pstack Integration & Audit Guardrails
 
-When invoked as the active `subagent_backend: codex-worker` from `/poteto-mode` or any pstack skill, keep the Antigravity main agent as Architect, Spec Writer, Translator, and Code Reviewer, and apply this tier mapping:
+### Default Role in `/poteto-mode`: Independent Read-Only Auditor (`--sandbox read-only`)
+
+- **Trigger:** Invoked automatically inside `/poteto-mode` after native subagents complete substantive code, logic, or config changes and local verification passes (`git diff` non-empty).
+- **Spec & Tier:** Author a concise audit spec using [audit-task.md](./resources/audit-task.md) at `.codex-tasks/<task-id>-audit-spec.md`. Run with `--sandbox read-only` and `--tier review` (if `review` is defined in `~/.codex-worker/config.json` or `<workspace>/.codex-tasks/config.json`); otherwise fall back to `--tier complex --reasoning-effort medium`.
+- **Multi-round re-audits (cache reuse):** Round 1 of a new task starts a fresh session. Round 2+ re-audits verifying rework fixes on the same task **default to `--resume-last` (`-ResumeLast`)** so Codex reuses the warmed round-1 context and prompt cache instead of paying a fresh cold start. Start a fresh session only for a new task, a blind audit request, a material scope change, or if the resumed run fails.
+- **Verdict ownership:** The Antigravity main agent judges every finding on its merits, fixes genuine `Blocker` items via a fresh native subagent (capped at 2 automatic rework rounds), and reports any rejected false positives with brief rationale.
+
+### On-Demand Explicit Delegation (When User Requests Codex)
+
+When explicitly asked by the user to delegate implementation, refactoring, tests, or codebase research to `codex-worker`, keep the Antigravity main agent as Architect, Spec Writer, Translator, and Code Reviewer, and apply this tier mapping:
 
 - **Code writing, UI implementation, tests & E2E (`--sandbox workspace-write`)**:
   - **Complex backend / architecture / hard root-cause bugfix / multi-file refactoring / `perf-issue` / `hillclimb`**: `--tier complex`
@@ -140,9 +150,9 @@ When invoked as the active `subagent_backend: codex-worker` from `/poteto-mode` 
   - **Standard features, scoped refactoring, frontend pure-logic layer (API/store/types), routine bugfix**: `--tier medium`
   - **Browser E2E tests** (via `wsl-ego-browser`, only when needed; skip E2E by default for backend-only or simple static UI tweaks unless explicitly requested): `--tier medium` (or `--tier simple` for narrow checks)
   - **Simple single-file edits, mechanical renames, unit tests, `comment-sicko` (`/no-comments`)**: `--tier simple`
-- **Deep read-only codebase research & code audits (`--sandbox read-only`)**:
-  - `/how`, `investigation`, `blast-radius`, large log/trace analysis, independent code review: `--tier simple` (or `--tier medium` for deep multi-module audits).
-  - **Multi-round re-audits (cache reuse)**: When dispatching round 2+ read-only re-audits to verify rework fixes on the same task, **default to `--resume-last` (`-ResumeLast`)** so Codex reuses the warmed round-1 context and prompt cache instead of paying a fresh ~20K cold start and re-reading the entire codebase. Start a fresh session only when the user explicitly requests a blind independent audit, the scope changed materially, or the resumed run fails.
+- **Deep read-only codebase research & standalone audits (`--sandbox read-only`)**:
+  - Standalone code review: `--tier review` (or `--tier complex --reasoning-effort medium` if no `review` tier is configured).
+  - `/how`, `investigation`, `blast-radius`, large log/trace analysis: `--tier simple` (or `--tier medium` for deep multi-module traces).
   - **Translation rule**: Have Codex write structured facts, file paths, and call chains to `summary.md`. The Antigravity main agent MUST rewrite those findings into clear, natural prose for the user (overriding `/how`'s "do not substantially rewrite" rule).
 
 ### Precedence & Guardrails (pstack)
